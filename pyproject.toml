@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "specter-algos"
+version = "0.1.0"
+description = "Standalone witness-search algorithm package — six input-synthesis algorithms running against a pre-instrumented COBOL mock program. Self-contained for algorithm research."
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+specter_algos = ["*.py"]

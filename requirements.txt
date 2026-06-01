@@ -1,0 +1,4 @@
+# specter-algos has no third-party Python dependencies.
+# The pre-compiled COBOL binary ships under programs/CBSTM03A/.
+# An external GnuCOBOL `cobc` is only required if you want to
+# REBUILD the binary from the bundled mock CBL (see `make build`).

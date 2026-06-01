@@ -1,0 +1,269 @@
+# Per-program declaration for CBSTM03A — everything the experiments
+# pipeline needs to know about this specific program. See
+# specter/experiments/LOOP.md §4. PROFILES["CBSTM03A"] in
+# profiles.py is built from this file via program_engine.build_profile().
+
+name: CBSTM03A
+
+# Paths — everything the COBOL pipeline needs to compile + run the mock.
+# Resolved by program_engine.to_program_spec relative to this YAML's
+# directory (specter/experiments/programs/) unless absolute.
+paths:
+  ast: _inputs/CBSTM03A/CBSTM03A.ast
+  cobol_source: _inputs/CBSTM03A/CBSTM03A.CBL
+  # CBSTM03A references COSTM01 / CVACT03Y / CUSTREC / CVACT01Y, none of
+  # which ship in the CardDemo cpy tree — cobalt skips them and the
+  # AST is built without them. So no vendored copybook directory is
+  # needed; the teacher's PIC info falls back to inline-source scanning.
+  copybook_dirs: []
+
+# Variables that travel through SPECTER-READ-INIT-VARS at startup.
+# Algorithms set values on these via input_state; the runtime
+# MOVEs them into the named COBOL variable before user code runs.
+injectable_vars:
+  - WS-FL-DD
+  - END-OF-FILE
+  - WS-TRN-TBL-CNTR
+  - WS-TOTAL-AMT
+  - CR-JMP
+  - WS-M03B-DD
+  - WS-M03B-RC
+  - WS-M03B-FLDT
+  - WS-M03B-CUST-ID
+  - WS-M03B-ACCT-ID
+  - WS-M03B-RECORD
+  - WS-TRNX-TABLE
+  - WS-CUST-NAME
+  - WS-CUST-ADDR-LINE-1
+  - WS-ACCT-CURR-BAL
+  - WS-ACCT-CYCLE-DEBIT-AMT
+  - WS-ACCT-CYCLE-CREDIT-AMT
+  - WS-ACCT-CREDIT-LIMIT
+  - WS-ACCT-CASH-LIMIT
+  - BUMP-TIOT
+  - TIO-LEN
+  - TIOTNJOB
+  - TIOTJSTP
+  - TIOCDDNM
+  - M03B-READ
+  - M03B-WRITE
+  - M03B-OPEN
+  - M03B-CLOSE
+  # State slots installed by the force-rc-* skills (paragraph-force-set
+  # realiser). Each slot lets search pick a per-TC value that the
+  # corresponding close paragraph MOVEs into WS-M03B-RC after its
+  # CALL, exposing both arms of the WHEN-OTHER ABEND IF.
+  - FORCE-RC-9100
+  - FORCE-RC-9200
+  - FORCE-RC-9300
+  - FORCE-RC-9400
+
+# The main read-loop iteration: one trip through 1000-MAINLINE
+# consumes one record per entry below, in order.
+read_order:
+  - paragraph: 1000-XREFFILE-GET-NEXT
+    stub_op: CALL:CBSTM03B
+    bucket: xref
+  - paragraph: 2000-CUSTFILE-GET
+    stub_op: CALL:CBSTM03B
+    bucket: cust
+  - paragraph: 3000-ACCTFILE-GET
+    stub_op: CALL:CBSTM03B
+    bucket: acct
+
+# Per-iteration write records emitted by 5000-CREATE-STATEMENT
+# plus 6000-WRITE-TRANS (12 STMT + 12 HTML; overrideable per deck).
+writes_per_iter_default: 12
+
+# Loop terminator: one extra XREF call with rc_value tells the binary
+# END-OF-FILE='Y' and the main loop exits cleanly.
+terminator:
+  stub_op: CALL:CBSTM03B
+  rc_field: WS-M03B-RC
+  rc_value: "10"
+
+# Bookend ops (OPEN/CLOSE around the loop).
+open_op:
+  stub_op: OPEN:STMT-FILE
+  status_field: STMT-FILE-STATUS
+close_op:
+  stub_op: CLOSE:STMT-FILE
+  status_field: STMT-FILE-STATUS
+
+# Fields the SPECTER-APPLY-MOCK-PAYLOAD dispatcher actually routes.
+# Recorded here so the loader can refuse to register a deck slot
+# whose COBOL field name doesn't appear here (per the 2026-05-23
+# negative result on dispatcher coverage).
+dispatcher_when_arms:
+  - END-OF-FILE
+  - HTML-FIXED-LN
+  - WS-M03B-OPER
+  - WS-FL-DD
+  - CUST-ADDR-COUNTRY-CD
+  - CUST-ADDR-LINE-1
+  - CUST-ADDR-LINE-2
+  - CUST-ADDR-LINE-3
+  - CUST-ADDR-STATE-CD
+  - CUST-ADDR-ZIP
+  - CUST-FIRST-NAME
+  - CUST-LAST-NAME
+  - CUST-MIDDLE-NAME
+  - ST-ADD3
+  - ST-NAME
+  - TR-JMP
+  - TRNX-DESC
+  - WS-CARD-NUM
+  - WS-TRAN-NUM
+  - WS-TRAN-REST
+  - XREF-CARD-NUM
+  - WS-M03B-RC
+  - RETURN-CODE
+  - SQLCODE
+  - DIBSTAT
+  - EIBAID
+  - FD-STMTFILE-REC
+  - FD-HTMLFILE-REC
+  # Added by skills/dispatcher-arm-cr-cnt/patch.py (W29). If the
+  # patcher hasn't been applied to the mock CBL, this entry is
+  # harmless — the deck factory will still emit SET:CR-CNT but the
+  # runtime dispatcher will fall through WHEN OTHER. The dispatcher
+  # arm and this YAML entry must move in lockstep.
+  - CR-CNT
+  # Added by skills/dispatcher-arm-ws-trct/patch.py (W30). Same
+  # lockstep contract: harmless until the patcher inserts the arm.
+  # Parent skill is dispatcher-arm-cr-cnt — coverage from routing
+  # WS-TRCT only materialises when CR-CNT > 0 too.
+  - WS-TRCT
+  # Added by adaptive loop: gate for 8500-READTRNX-READ
+  - WS-SAVE-CARD
+  # Added by adaptive loop: gate for 8500-READTRNX-READ
+  - TRNX-CARD-NUM
+  # Added by locksmith toolbox: gate for 4000-TRNXFILE-GET
+  - CR-JMP
+# Deck slot → COBOL field routes. Every entry must name a field
+# that appears in dispatcher_when_arms above (loader enforces this).
+slot_routes:
+  XREF_CARD_NUM:      {bucket: xref, cobol_field: XREF-CARD-NUM}
+  CUST_FIRST_NAME:    {bucket: cust, cobol_field: CUST-FIRST-NAME}
+  CUST_LAST_NAME:     {bucket: cust, cobol_field: CUST-LAST-NAME}
+  CUST_MIDDLE_NAME:   {bucket: cust, cobol_field: CUST-MIDDLE-NAME}
+  CUST_ADDR_LINE_1:   {bucket: cust, cobol_field: CUST-ADDR-LINE-1}
+  CUST_ADDR_LINE_2:   {bucket: cust, cobol_field: CUST-ADDR-LINE-2}
+  CUST_ADDR_LINE_3:   {bucket: cust, cobol_field: CUST-ADDR-LINE-3}
+  CUST_ADDR_STATE_CD: {bucket: cust, cobol_field: CUST-ADDR-STATE-CD}
+  CUST_ADDR_COUNTRY:  {bucket: cust, cobol_field: CUST-ADDR-COUNTRY-CD}
+  CUST_ADDR_ZIP:      {bucket: cust, cobol_field: CUST-ADDR-ZIP}
+  WS_CARD_NUM:        {bucket: acct, cobol_field: WS-CARD-NUM}
+  WS_TRAN_NUM:        {bucket: acct, cobol_field: WS-TRAN-NUM}
+  WS_TRAN_REST:       {bucket: acct, cobol_field: WS-TRAN-REST}
+  TRNX_DESC:          {bucket: acct, cobol_field: TRNX-DESC}
+  ST_NAME:            {bucket: acct, cobol_field: ST-NAME}
+  ST_ADD3:            {bucket: acct, cobol_field: ST-ADD3}
+  # Companion route for skills/dispatcher-arm-cr-cnt. Lives on the
+  # xref bucket so the SET:CR-CNT payload rides the first CBSTM03B
+  # call of each iteration, landing before 4000-TRNXFILE-GET runs.
+  CR_CNT:             {bucket: xref, cobol_field: CR-CNT}
+  # Companion route for skills/dispatcher-arm-ws-trct. Rides the
+  # xref bucket alongside CR-CNT so both inner-loop bounds are set
+  # before 4000-TRNXFILE-GET runs.
+  WS_TRCT:            {bucket: xref, cobol_field: WS-TRCT}
+  # Added by adaptive loop (if-condition)
+  WS_SAVE_CARD: {bucket: xref, cobol_field: WS-SAVE-CARD}
+  # Added by adaptive loop (if-condition)
+  TRNX_CARD_NUM: {bucket: xref, cobol_field: TRNX-CARD-NUM}
+  # Added by locksmith toolbox (perform-bound)
+  TR_JMP: {bucket: xref, cobol_field: TR-JMP}
+  # Added by locksmith toolbox (paragraph-mutation)
+  WS_M03B_RC: {bucket: xref, cobol_field: WS-M03B-RC}
+  # Added by locksmith toolbox (evaluate-subject)
+  WS_FL_DD: {bucket: xref, cobol_field: WS-FL-DD}
+  # Added by locksmith toolbox (perform-bound)
+  CR_JMP: {bucket: xref, cobol_field: CR-JMP}
+# Field domains the algorithms can pick from. Slot keys above plus
+# input-state / control fields. The deck profile uses the union.
+field_domains:
+  # ``UNKNOWN`` is intentionally outside the EVALUATE WS-FL-DD WHEN
+  # arms in 0000-START so search can drive that paragraph into its
+  # WHEN OTHER → GO TO 9999-GOBACK branch (probe 4:WO).
+  WS-FL-DD:             [TRNXFILE, XREFFILE, CUSTFILE, ACCTFILE, READTRNX, UNKNOWN]
+  END-OF-FILE:          ["N", " "]
+  XREF_CARD_NUM:        ["4111111111111111", "5500000000000000", "340000000000000", "6011000000000000"]
+  CUST_FIRST_NAME:      [JOHN, JANE, "ABCDEFGHIJKLMNOPQRSTUVWXY", "", " "]
+  CUST_LAST_NAME:       [DOE, SMITH, "ZZZZZZZZZZZZZZZZZZZZZZZZZ", "", " "]
+  CUST_MIDDLE_NAME:     [A, Q, MIDDLE, "", " "]
+  CUST_ADDR_LINE_1:     ["1 MAIN ST", "PO BOX 1", "", " "]
+  CUST_ADDR_LINE_2:     ["APT 1", "SUITE 200", "", " "]
+  CUST_ADDR_LINE_3:     ["FLOOR 3", "", " "]
+  CUST_ADDR_STATE_CD:   [NY, CA, TX, "  ", XX]
+  CUST_ADDR_COUNTRY:    [US, CA, MX, "  "]
+  CUST_ADDR_ZIP:        ["12345", "90210-1234", "M5V3A8", "     ", " "]
+  WS_CARD_NUM:          ["4111111111111111", "5500000000000000", "9999999999999999"]
+  WS_TRAN_NUM:          ["1", "999", "0"]
+  WS_TRAN_REST:         ["1", "12", "0"]
+  TRNX_DESC:            [PURCHASE, REFUND, PAYMENT, "", " "]
+  ST_NAME:              ["JOHN DOE", "JANE SMITH", "", " "]
+  ST_ADD3:              ["NEW YORK NY US 12345", "", " "]
+  RC_XREF:              ["00", "04", "08"]
+  RC_CUST:              ["00", "04", "08"]
+  RC_ACCT:              ["00", "04", "08"]
+  CR_CNT:               ["0", "1", "2", "5"]
+  WS_TRCT:              ["0", "1", "2", "5"]
+  N_ITERATIONS:         [1, 2, 5]
+  TERMINATOR_RC:        ["10", "00", "08", "16"]
+  OPEN_STATUS:          ["00", "35", "39"]
+  CLOSE_STATUS:         ["00", "10", "30"]
+  N_WRITES_PER_ITER:    [0, 1, 12, 50]
+  WS_SAVE_CARD:        ["A", "X", " ", ""]
+  TRNX_CARD_NUM:        ["A", "X", " ", ""]
+  TR_JMP:        ["0", "1", "2", "5"]
+  # Injectable internal vars added to field_domains so the deck factory
+  # emits ``INIT:<var>`` records for them on every search-generated
+  # input_state. Each INIT record drives a distinct WHEN arm in
+  # SPECTER-READ-INIT-VARS (probes 133:W3..W28), so populating these
+  # opens up that paragraph's branch coverage.
+  WS-TRN-TBL-CNTR:      ["X"]
+  WS-TOTAL-AMT:         ["0", "1"]
+  CR-JMP:               ["0", "1"]
+  WS-M03B-DD:           ["", "X"]
+  WS-M03B-RC:           ["00", "10"]
+  WS-M03B-FLDT:         ["", "X"]
+  WS-M03B-CUST-ID:      ["", "X"]
+  WS-M03B-ACCT-ID:      ["", "X"]
+  WS-M03B-RECORD:       ["", "X"]
+  WS-TRNX-TABLE:        ["X"]
+  WS-CUST-NAME:         ["", "X"]
+  WS-CUST-ADDR-LINE-1:  ["", "X"]
+  WS-ACCT-CURR-BAL:     ["0", "1"]
+  WS-ACCT-CYCLE-DEBIT-AMT:  ["0", "1"]
+  WS-ACCT-CYCLE-CREDIT-AMT: ["0", "1"]
+  WS-ACCT-CREDIT-LIMIT: ["0", "1"]
+  WS-ACCT-CASH-LIMIT:   ["0", "1"]
+  BUMP-TIOT:            ["0", "1"]
+  TIO-LEN:              ["0", "1"]
+  TIOTNJOB:             ["", "X"]
+  TIOTJSTP:             ["", "X"]
+  TIOCDDNM:             ["", "X"]
+  M03B-READ:            ["", "X"]
+  M03B-WRITE:           ["", "X"]
+  M03B-OPEN:            ["", "X"]
+  M03B-CLOSE:           ["", "X"]
+  FD-STMTFILE-REC:      ["", "X"]
+  FD-HTMLFILE-REC:      ["", "X"]
+  # Force-set slots for the force-rc-* skills. Domain spans the
+  # legacy close-paragraph IF's "OK" literals ('00', '04') plus
+  # the ABEND-triggering '08' so both T and F arms are reachable.
+  FORCE-RC-9100:        ["", "00", "04", "08"]
+  FORCE-RC-9200:        ["", "00", "04", "08"]
+  FORCE-RC-9300:        ["", "00", "04", "08"]
+  FORCE-RC-9400:        ["", "00", "04", "08"]
+  # Stream-truncate lever: when positive, the deck factory truncates
+  # the emitted stub_log to exactly this many records and the COBOL
+  # executor skips its auto-padding, so the program sees MOCK-EOF
+  # at the cut position. Cuts at varied positions expose MOCK-EOF
+  # ``:T`` probes inside the WRITE / CALL replacements (the
+  # ~84+18 branch family the auto-padding otherwise hides). 0 =
+  # no truncation.
+  DECK_TRUNCATE_AT:     [0, 20, 30, 40, 50, 60, 80, 100, 120, 150, 180, 220, 280]
+  WS_M03B_RC:        ["00", "04"]
+  WS_FL_DD:        ["TRNXFILE", "XREFFILE", "CUSTFILE", "ACCTFILE", "READTRNX"]
+  CR_JMP:        ["0", "1", "2", "5"]

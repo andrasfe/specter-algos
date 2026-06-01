@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+
+# Virtualenv
+.venv/
+venv/
+
+# Per-algorithm runtime stores (regenerated each run)
+stores/
+
+# COBOL build artefacts (the binary IS committed deliberately — it's
+# part of the self-contained payload — but anything else cobc emits
+# is transient)
+*.lst
+*.idy
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
